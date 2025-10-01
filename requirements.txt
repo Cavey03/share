@@ -1,0 +1,8 @@
+pandas>=1.5
+openpyxl
+pymongo>=4.0
+kafka-python>=2.0
+python-dateutil
+fastapi==0.98.0        # optional if you later want an API
+uvicorn               # optional
+pyyaml
