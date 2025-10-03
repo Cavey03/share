@@ -24,30 +24,41 @@
     2. To Browse Data in compass - 
         Open MongoDB Compass → connect with: mongodb://admin:adminpass@localhost:27017/clearvue?authSource=admin
 
-4. **Important Load data first time**
-    1. Put the Excel file into the folder data/:
+4. **Data Loading Process**
 
+    **IMPORTANT:** The data loading process depends on whether this is the first time or a subsequent run.
+
+    **Step 1: Convert Excel to JSON**
+    1. Put the Excel file into the folder data/:
     2. Convert every sheet → JSON files (written under ops/mongo/init/data/): 
          **terminal** :  docker compose run --rm ingest bash -lc "pip install -q -r ops/ingest/requirements.txt && python ops/ingest/xlsx_to_json.py --file '/work/data/Age Analysis.xlsx'"
 
         You should see messages like Wrote ops/mongo/init/data/<sheet>.json (NN rows).
 
-    3. Import JSON into MongoDB 
-            docker compose down -v
-            docker compose up -d
+    **Step 2: Import JSON into MongoDB**
 
-            above should be fine for now
+    **🟢 FIRST TIME SETUP (Fresh Start):**
+    ```bash
+    docker compose down -v
+    docker compose up -d
+    ```
+    ✅ **This will work automatically** - MongoDB initialization scripts will run and import all JSON data.
 
-            **Untested** - Import into running DB (replaces per collection)
+    **🟡 SUBSEQUENT RUNS (After Data Already Exists):**
+    If you run the above commands again, MongoDB will skip initialization because it detects existing data. In this case, use this PowerShell script to manually import:
 
-                $files = Get-ChildItem .\ops\mongo\init\data\*.json
-                foreach ($f in $files) {
-                $coll = [System.IO.Path]::GetFileNameWithoutExtension($f.Name)
-                docker exec -i mongo mongoimport `
-                --username admin --password adminpass --authenticationDatabase admin `
-                --db clearvue --collection $coll --drop `
-                --file "/docker-entrypoint-initdb.d/data/$($f.Name)" --jsonArray
-                                        }
+    ```powershell
+    $files = Get-ChildItem .\ops\mongo\init\data\*.json
+    foreach ($f in $files) {
+        $coll = [System.IO.Path]::GetFileNameWithoutExtension($f.Name)
+        docker exec -i mongo mongoimport `
+        --username admin --password adminpass --authenticationDatabase admin `
+        --db clearvue --collection $coll --drop `
+        --file "/docker-entrypoint-initdb.d/data/$($f.Name)" --jsonArray
+    }
+    ```
+
+    **Why this happens:** MongoDB initialization scripts only run on the first startup when the database is completely empty. The `-v` flag in `docker compose down -v` removes volumes for a truly clean start.
 5. Using the API Examples
     Invoke-RestMethod "http://localhost:3000/customers?limit=5"
     Invoke-RestMethod "http://localhost:3000/products?limit=5"
