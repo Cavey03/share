@@ -14,7 +14,7 @@ const app = express();
 app.use(express.json());
 
 // --- Mongo models (schemaless) ---
-const Customers = mongoose.model("Customers", new mongoose.Schema({}, { strict: false }), "customers");
+const Customers = mongoose.model("Customers", new mongoose.Schema({}, { strict: false }), "customer");
 const Products  = mongoose.model("Products",  new mongoose.Schema({}, { strict: false }), "products");
 
 // --- Kafka (connect in background so server still starts) ---
@@ -38,7 +38,7 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, mongo: dbok, kafka: kafkaReady });
 });
 
-app.get("/customers", async (req, res) => {
+app.get("/customer", async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit || "50", 10), 500);
   const docs = await Customers.find({}).limit(limit).lean();
   res.json(docs);
