@@ -1,0 +1,85 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: mongo
+    ports: ["27017:27017"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-adminpass}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-clearvue}
+    volumes:
+      - mongo_data:/data/db
+      - ./ops/mongo/init:/docker-entrypoint-initdb.d:ro
+
+
+  ingest:
+    image: python:3.11-slim
+    container_name: ingest
+    working_dir: /work
+    volumes:
+      - ./:/work
+
+
+  # ✅ Use the official Apache Kafka image in KRaft mode
+  kafka:
+    image: apache/kafka:4.1.0
+    container_name: kafka
+    ports:
+      - "9092:9092"   # exposed for host apps (Windows)
+    environment:
+      # Two listeners: one for host (localhost:9092) and one for containers (kafka:9093)
+      KAFKA_LISTENERS: CONTROLLER://localhost:9091,HOST://0.0.0.0:9092,DOCKER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,DOCKER://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,DOCKER:PLAINTEXT,HOST:PLAINTEXT
+
+      # Required for single-broker KRaft
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9091
+
+      # Single-node factors
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    depends_on: ["kafka"]
+    ports: ["8081:8080"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      # 👇 match the DOCKER listener for in-network access
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
+
+  api:
+    build: ./src/api
+    container_name: api
+    depends_on:
+      - mongodb
+      - kafka
+    environment:
+      PORT: 3000
+      MONGO_URI: mongodb://admin:adminpass@mongo:27017/clearvue?authSource=admin
+      # If your Kafka DOCKER listener is 9093 (official apache/kafka example), keep 9093:
+      KAFKA_BROKERS: kafka:9093
+      # If your Kafka is only on 9092 internally, use:
+      # KAFKA_BROKERS: kafka:9092
+    ports:
+      - "3000:3000"
+  mongo-express:
+    image: mongo-express:latest
+    container_name: mongo-express
+    depends_on:
+      - mongodb
+    ports:
+      - "8082:8081"  # UI on http://localhost:8082
+    environment:
+      ME_CONFIG_MONGODB_SERVER: mongo
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-adminpass}
+      
+          
+volumes:
+  mongo_data:
+  kafka_data:

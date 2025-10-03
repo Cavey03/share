@@ -1,0 +1,58 @@
+0) **Prerequisites (install once)**
+    1. Docker Desktop (Windows) – https://www.docker.com/
+    2. MongoDB Compass – GUI to browse the database - https://www.mongodb.com/try/download/compass
+
+
+
+1) **Environment File**
+    1. In terminal : Copy-Item .env.example .env
+
+
+2) **Start the stack** 
+ # Build and run containers (MongoDB, Kafka, Kafka-UI, API, etc.)
+    1. in terminal:   docker compose up -d --build
+ # See containers
+    docker ps
+
+- **Kafka UI** will be on http://localhost:8081
+- **API** runs on http://localhost:3000.
+
+
+3. **Verifying initial State**
+
+    1. http://localhost:3000/health - You should see { ok: true, mongo: true, kafka: true }.
+    2. To Browse Data in compass - 
+        Open MongoDB Compass → connect with: mongodb://admin:adminpass@localhost:27017/clearvue?authSource=admin
+
+4. **Important Load data first time**
+    1. Put the Excel file into the folder data/:
+
+    2. Convert every sheet → JSON files (written under ops/mongo/init/data/): 
+         **terminal** :  docker compose run --rm ingest bash -lc "pip install -q -r ops/ingest/requirements.txt && python ops/ingest/xlsx_to_json.py --file '/work/data/Age Analysis.xlsx'"
+
+        You should see messages like Wrote ops/mongo/init/data/<sheet>.json (NN rows).
+
+    3. Import JSON into MongoDB 
+            docker compose down -v
+            docker compose up -d
+
+            above should be fine for now
+
+            **Untested** - Import into running DB (replaces per collection)
+
+                $files = Get-ChildItem .\ops\mongo\init\data\*.json
+                foreach ($f in $files) {
+                $coll = [System.IO.Path]::GetFileNameWithoutExtension($f.Name)
+                docker exec -i mongo mongoimport `
+                --username admin --password adminpass --authenticationDatabase admin `
+                --db clearvue --collection $coll --drop `
+                --file "/docker-entrypoint-initdb.d/data/$($f.Name)" --jsonArray
+                                        }
+5. Using the API Examples
+    Invoke-RestMethod "http://localhost:3000/customers?limit=5"
+    Invoke-RestMethod "http://localhost:3000/products?limit=5"
+
+    Publish a Kafka message through the API:
+    Invoke-RestMethod -Method Post -ContentType 'application/json' `
+    -Uri http://localhost:3000/payments `
+    -Body '{"deposit_ref":"UI-001","amount":123.45,"customer":"599000","ts":"2025-10-03"}'

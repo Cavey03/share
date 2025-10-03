@@ -1,0 +1,8 @@
+# env & local data
+.env
+data/
+ops/mongo/init/data/*.json
+
+# node stuff
+node_modules
+npm-cache
